@@ -1,15 +1,22 @@
-import numpy as np
+import plotly.express as px
 import plotly.graph_objects as go
-
+PALETTE=['#087F8C','#315B87','#D99B43','#64748B','#8B5CF6']
+def style(fig,title):
+    fig.update_layout(title=title,template='plotly_white',height=440,margin=dict(l=25,r=25,t=65,b=40),legend_title_text='',font=dict(color='#14283F'),hovermode='closest')
+    return fig
 def bars(table,x,y,z,title):
-    xs=list(dict.fromkeys(table[x].astype(str))); ys=list(dict.fromkeys(table[y].astype(str))); fig=go.Figure()
-    for j,row in table.iterrows():
-        a=xs.index(str(row[x])); b=ys.index(str(row[y])); h=float(row[z])
-        if not np.isfinite(h): continue
-        fig.add_trace(go.Mesh3d(x=[a-.32,a+.32,a+.32,a-.32]*2,y=[b-.32,b-.32,b+.32,b+.32]*2,z=[0]*4+[h]*4,i=[0,0,4,4,0,0,1,1,2,2,3,3],j=[1,2,5,6,1,5,2,6,3,7,0,4],k=[2,3,6,7,5,4,6,5,7,6,4,7],color=['#0d9488','#315b87','#d99b43','#64748b'][b%4],hovertext=f'{row[x]} | {row[y]}: {h:.4g}',hoverinfo='text',showlegend=False))
-    fig.update_layout(title=title,scene=dict(xaxis=dict(title=x,tickvals=list(range(len(xs))),ticktext=xs),yaxis=dict(title=y,tickvals=list(range(len(ys))),ticktext=ys),zaxis_title=z),height=510,margin=dict(l=0,r=0,b=0,t=45)); return fig
-
+    t=table.copy(); t[y]=t[y].astype(str)
+    if title in ['Pairwise associations','Confusion matrix']:
+        p=t.pivot(index=y,columns=x,values=z)
+        fig=go.Figure(go.Heatmap(z=p.values,x=p.columns.tolist(),y=p.index.tolist(),colorscale='Blues',text=p.round(3).values,texttemplate='%{text}'))
+        fig.update_xaxes(title=x); fig.update_yaxes(title=y)
+    else:
+        t[x]=t[x].astype(str)
+        fig=px.bar(t,x=x,y=z,color=y,barmode='group',color_discrete_sequence=PALETTE)
+        fig.update_xaxes(automargin=True)
+    return style(fig,title)
 def curves(series,title,x,y):
     fig=go.Figure()
-    for i,(name,a,b) in enumerate(series): fig.add_trace(go.Scatter3d(x=a,y=b,z=[i]*len(a),mode='lines+markers',name=name))
-    fig.update_layout(title=title,scene=dict(xaxis_title=x,yaxis_title=y,zaxis=dict(title='Series',tickvals=list(range(len(series))),ticktext=[s[0] for s in series])),height=510); return fig
+    for i,(name,a,b) in enumerate(series):
+        fig.add_trace(go.Scatter(x=a,y=b,mode='lines+markers',name=name,line=dict(color=PALETTE[i%len(PALETTE)],dash='dash' if name in ['Ideal','Chance'] else 'solid')))
+    fig.update_xaxes(title=x,range=[0,1]); fig.update_yaxes(title=y,range=[0,1.03]); return style(fig,title)
