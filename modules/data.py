@@ -8,10 +8,24 @@ def prepare(d):
     if missing: raise ValueError(f'Missing predictors: {missing}')
     return d[FEATURES].fillna('Missing').astype(str).apply(lambda s:s.str.strip().str.lower())
 def load(raw):
-    d=pd.read_excel(BytesIO(raw),sheet_name='Original_164'); e=pd.read_excel(BytesIO(raw),sheet_name='Expanded_492')
-    prepare(d)
-    if d.Record_ID.isna().any() or not d.Record_ID.is_unique: raise ValueError('Record IDs must be unique and nonmissing')
-    return d,e
+    book=pd.ExcelFile(BytesIO(raw))
+    if 'Original_164' in book.sheet_names:
+        d=pd.read_excel(book,'Original_164')
+        view=pd.read_excel(book,'Expanded_492') if 'Expanded_492' in book.sheet_names else d.copy()
+    else:
+        view=pd.read_excel(book,book.sheet_names[0])
+        if 'Origin' in view:
+            d=view[view.Origin.astype(str).str.lower().eq('original')].copy()
+        elif view.Record_ID.astype(str).str.match(r'^S\d',case=False).any():
+            d=view[view.Record_ID.astype(str).str.match(r'^O\d',case=False)].copy()
+        else:
+            d=view.copy()
+    for frame in (d,view):
+        prepare(frame)
+        if not {'Outcome','First_year_GWA','Record_ID'}.issubset(frame): raise ValueError('Missing required outcome or ID columns')
+        if frame.Record_ID.isna().any() or not frame.Record_ID.is_unique: raise ValueError('Record IDs must be unique and nonmissing')
+    if d.empty or not set(d.Record_ID).issubset(view.Record_ID): raise ValueError('Independent records missing or inconsistent')
+    return d.reset_index(drop=True),view.reset_index(drop=True)
 
 def excellence(v):
     s=str(v).strip()

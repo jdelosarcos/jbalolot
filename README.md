@@ -1,17 +1,7 @@
-# Student Success Analytics — Cloud edition
+# Student Success Analytics — V3 unified dataset
 
-## GitHub / Streamlit Community Cloud
-1. Extract the ZIP. Upload its contents to the root of a GitHub repository, including the hidden `.streamlit/config.toml` and `.gitignore` files. Do not upload student workbooks or secrets.
-2. In https://share.streamlit.io/ choose Create app, select your repository and branch, and set main file path to `app.py`. Choose Python 3.11 in advanced settings.
-3. Deploy. Open the app and upload the research workbook using the sidebar. Use Model training > Train and validate. The default is standard Logistic Regression, five folds, one permutation repeat. Add Random Forest, CatBoost and experimental configurations as needed.
-4. Keep the app private and restrict access. This prototype has no application-level authentication; use platform access controls or an authenticated institutional server. Do not use real student records on a public app.
+Upload the contents of this folder to a private GitHub repository, including `.streamlit/config.toml`. Deploy `app.py` from branch `main` on Streamlit Community Cloud with Python 3.11. Upload the workbook through the sidebar; no student data is bundled. Start with Logistic / Standard / five folds and click Train and validate. All charts are 2D and navigation is grouped. Results remain in session until reset.
 
-## Local development
-`python -m pip install -r requirements.txt`
+The supplied workbook displays all 492 profiles as a single dataset for descriptive analytics and scoring. The 164 independent records are used for training and cross-validation; bootstrap is optional and training-fold only. Generated profiles are not real students. Single-sheet files with no provenance must contain independently collected observations; provenance cannot be inferred reliably from arbitrary IDs. Do not remove provenance to bypass validation. Shifting is descriptive only for this workbook; completion is conditional on stopping versus graduating; excellent GWA is a proxy, not rank. Scores are exploratory, not calibrated for operational use. Do not deploy identifiable records publicly. No application authentication is included.
 
-`python -m streamlit run app.py`
-
-## Design
-Native grouped sidebar navigation (11 pages), responsive 2D Plotly charts, heatmaps for matrices, session-local data and fitted models, explicit training only. Session results reset on disconnect or dataset change. No student data is bundled. All evaluation uses real records; bootstrap only within training folds. Shift scores unavailable; academic excellence is a GWA proxy. Scores are exploratory and not validated for individual decisions.
-
-Workbook sheets: Original_164 and Expanded_492. New roster: Record_ID plus six enrollment predictors listed in the app.
+Local: `pip install -r requirements.txt` then `streamlit run app.py`.
