@@ -44,7 +44,7 @@ def render_content(page):
     r=st.session_state.get('result')
     view=e
     note=view.attrs.get("validation_note", "")
-    if note: st.warning(note)
+    if note and page in ["Dataset management", "Model training", "Student monitoring", "Reports and exports"]: st.info(note)
     st.caption(f'{len(view)} dataset records • {len(d)} independent records eligible for validation')
     if page=='Executive overview':
         cols=st.columns(4)
@@ -79,7 +79,16 @@ def render_content(page):
     elif page=='Methodology':
         st.markdown('''**Prediction scope:** Stopping versus graduation among resolved cases only. Completion is the complement of stopping within those two outcomes. Excellent GWA means first-year GWA ≤1.75, not class rank. Shift is descriptive only.\n\n**Validation:** Stratified folds of real records, fold-local encoding and optional bootstrap duplication or class weighting. Pooled out-of-fold metrics are exploratory, not independent external validation. Scores are uncalibrated.\n\n**Governance:** Verify enrollment-time availability, validate on a later cohort, review fairness and restrict access. Use only for supportive human review, never automatic adverse decisions. No public deployment of student data.''')
     else:
-        if r is None or r['metrics'].empty: st.info('Train models in Model training first.'); st.stop()
+        if r is None or r['metrics'].empty:
+            st.info('Train models in Model training first.')
+            if page == 'Predictive analytics' and not d.empty:
+                if st.button('Train baseline and enable predictions', type='primary'):
+                    try:
+                        with st.spinner('Training Logistic Regression with five-fold validation...'):
+                            st.session_state.result = train(d,['Logistic'],5,['Standard'],0)
+                        st.rerun()
+                    except Exception as exc: st.error(f'Training failed: {exc}')
+            return
         if page in ['Model evaluation','Cross-validation']:
             task=st.selectbox('Task',r['metrics'].Task.unique()); a=r['metrics'].query('Task == @task'); metric=st.selectbox('Metric',['Accuracy','Precision','Recall','F1','ROC_AUC','PR_AUC','Brier']); chart(a,'Model','Variant',metric,'Pooled out-of-fold performance'); table(a)
             f=r['folds'].query('Task == @task'); name=st.selectbox('Model',a.Model.unique()); variant=st.selectbox('Configuration',a.Variant.unique()); f=f[(f.Model==name)&(f.Variant==variant)]
@@ -97,7 +106,7 @@ def render_content(page):
                     prediction_form(d,r)
                     return
                 if mode=='Current dataset':
-                    s=score(view,r,not bool(note))
+                    s=score(view,r,view.attrs.get("matched_ids", []))
                     st.info('Research scores only; generated profiles are not actual students.')
                 else:
                     roster=st.file_uploader('New enrollment roster (.xlsx)',type=['xlsx'],key='roster')
@@ -105,7 +114,7 @@ def render_content(page):
                     if roster is None: st.stop()
                     try: s=score(pd.read_excel(roster),r)
                     except Exception as exc: st.error(str(exc)); st.stop()
-            else: s=score(view,r,not bool(note)); st.caption('Dataset research scores, including generated profiles where supplied; not a current roster. Generated profiles must not be used for individual interventions.')
+            else: s=score(view,r,view.attrs.get("matched_ids", [])); st.caption('Dataset research scores, including generated profiles where supplied; not a current roster. Generated profiles must not be used for individual interventions.')
             c=st.selectbox('Course',['All']+sorted(s.Course.dropna().astype(str).unique().tolist())); s=s if c=='All' else s[s.Course.astype(str)==c]; col=st.selectbox('Outcome',['Stop','Completion','Excellent GWA','Shift']); threshold=st.slider('Review threshold',0.,1.,.5,.05)
             if col=='Shift': st.warning('Insufficient independent shift cases.'); st.stop()
             selected=s[s[col]>=threshold].sort_values(col,ascending=False); st.metric('Records above review threshold',len(selected)); t=s.assign(Band=pd.cut(s[col],np.linspace(0,1,11),include_lowest=True).astype(str)).groupby(['Band','Course'],as_index=False).size(); chart(t,'Band','Course','size','Probability distribution'); table(selected); st.download_button('Export review list',selected.to_csv(index=False),'review.csv'); st.caption('Exploratory scores, not validated individual risk estimates. Completion is conditional; excellent GWA is a proxy.')
@@ -113,7 +122,7 @@ def render_content(page):
             b=BytesIO()
             with pd.ExcelWriter(b,engine='openpyxl') as w:
                 for k in ['metrics','folds','importance','predictions']: r[k].to_excel(w,sheet_name=k,index=False)
-                score(view,r,not bool(note)).to_excel(w,sheet_name='Historical_scores',index=False)
+                score(view,r,view.attrs.get("matched_ids", [])).to_excel(w,sheet_name='Historical_scores',index=False)
             st.download_button('Download research results',b.getvalue(),'research_results.xlsx'); st.warning('Restrict access to exported student-level scores.')
 
 # Register every page before handling the workbook.

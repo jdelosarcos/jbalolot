@@ -52,6 +52,8 @@ def score(d,result,historical=False):
         s[col]=result['fitted'][task].predict_proba(a)[:,1]; s[col+' source']='Full-data estimate'
         if historical:
             p=result['predictions']; p=p[(p.Task==task)&(p.Model=='Logistic')&(p.Variant=='Standard')].set_index('Record_ID').Probability
-            q=s.Record_ID.map(p); s.loc[q.notna(),col]=q.dropna(); s.loc[q.notna(),col+' source']='Out-of-fold'
+            q=s.Record_ID.map(p);
+            if isinstance(historical, (list, set, tuple)): q=q.where(s.Record_ID.isin(historical))
+            s.loc[q.notna(),col]=q.dropna(); s.loc[q.notna(),col+' source']='Out-of-fold'
     s['Completion']=1-s.Stop; s['Shift']=np.nan
     return s

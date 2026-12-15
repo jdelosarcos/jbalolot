@@ -5,3 +5,6 @@ Upload the contents of this folder to a private GitHub repository, including `.s
 The supplied workbook displays all 492 profiles as a single dataset for descriptive analytics and scoring. The 164 independent records are used for training and cross-validation; bootstrap is optional and training-fold only. Generated profiles are not real students. Single-sheet files with no provenance must contain independently collected observations; provenance cannot be inferred reliably from arbitrary IDs. Do not remove provenance to bypass validation. Shifting is descriptive only for this workbook; completion is conditional on stopping versus graduating; excellent GWA is a proxy, not rank. Scores are exploratory, not calibrated for operational use. Do not deploy identifiable records publicly. No application authentication is included.
 
 Local: `pip install -r requirements.txt` then `streamlit run app.py`.
+
+## V6
+Partial worksheet matching uses ID, predictors and targets. Predictive analytics offers baseline training directly. Matching diagnostics appear on relevant data and monitoring pages.

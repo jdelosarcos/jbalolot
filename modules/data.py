@@ -37,8 +37,16 @@ def load(raw):
         d = read(original)
         if d.Record_ID.str.fullmatch(r'S[0-9]+',na=False).any():
             raise ValueError('The independent worksheet contains synthetic IDs. Correct the workbook before validation.')
-        if not set(d.Record_ID).issubset(view.Record_ID):
-            note = 'Worksheet IDs do not fully match. Independent worksheet is used for validation; historical score matching is disabled.'
+        # Match only records with identical IDs, predictors and observed targets.
+        cols = FEATURES + ['Outcome', 'First_year_GWA']
+        left = d.set_index('Record_ID')[cols].fillna('Missing').astype(str).apply(lambda c: c.str.strip().str.lower())
+        right = view.set_index('Record_ID')[cols].fillna('Missing').astype(str).apply(lambda c: c.str.strip().str.lower())
+        common = left.index.intersection(right.index)
+        matched = common[(left.loc[common] == right.loc[common]).all(axis=1)]
+        matched = matched.intersection(view.loc[~synthetic, 'Record_ID'])
+        view.attrs['matched_ids'] = matched.tolist()
+        if len(matched) != len(d):
+            note = f'{len(matched)} of {len(d)} independent records match the displayed dataset. Other profiles receive full-data research estimates only.'
     elif o.any():
         d = view.loc[o].copy()
     else:
@@ -47,7 +55,9 @@ def load(raw):
     if d.empty and not note:
         note = 'No independent records found. Training is disabled until independent records are supplied.'
     d = d.reset_index(drop=True)
+    matched_ids = view.attrs.get('matched_ids', d.Record_ID.tolist())
     view = view.reset_index(drop=True)
+    view.attrs['matched_ids'] = matched_ids
     view.attrs['validation_note'] = note
     return d, view
 
