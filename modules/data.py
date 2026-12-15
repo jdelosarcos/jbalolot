@@ -8,24 +8,48 @@ def prepare(d):
     if missing: raise ValueError(f'Missing predictors: {missing}')
     return d[FEATURES].fillna('Missing').astype(str).apply(lambda s:s.str.strip().str.lower())
 def load(raw):
-    book=pd.ExcelFile(BytesIO(raw))
-    if 'Original_164' in book.sheet_names:
-        d=pd.read_excel(book,'Original_164')
-        view=pd.read_excel(book,'Expanded_492') if 'Expanded_492' in book.sheet_names else d.copy()
-    else:
-        view=pd.read_excel(book,book.sheet_names[0])
-        if 'Origin' in view:
-            d=view[view.Origin.astype(str).str.lower().eq('original')].copy()
-        elif view.Record_ID.astype(str).str.match(r'^S\d',case=False).any():
-            d=view[view.Record_ID.astype(str).str.match(r'^O\d',case=False)].copy()
-        else:
-            d=view.copy()
-    for frame in (d,view):
+    book = pd.ExcelFile(BytesIO(raw))
+    sheets = {name.strip().lower(): name for name in book.sheet_names}
+    def read(name):
+        frame = pd.read_excel(book, name)
+        frame.columns = frame.columns.astype(str).str.strip()
         prepare(frame)
-        if not {'Outcome','First_year_GWA','Record_ID'}.issubset(frame): raise ValueError('Missing required outcome or ID columns')
-        if frame.Record_ID.isna().any() or not frame.Record_ID.is_unique: raise ValueError('Record IDs must be unique and nonmissing')
-    if d.empty or not set(d.Record_ID).issubset(view.Record_ID): raise ValueError('Independent records missing or inconsistent')
-    return d.reset_index(drop=True),view.reset_index(drop=True)
+        if not {'Outcome','First_year_GWA','Record_ID'}.issubset(frame):
+            raise ValueError('Required columns: Record_ID, Outcome, First_year_GWA and enrollment predictors.')
+        frame['Record_ID'] = frame.Record_ID.astype('string').str.strip().str.upper()
+        if frame.Record_ID.isna().any() or frame.Record_ID.eq('').any() or not frame.Record_ID.is_unique:
+            raise ValueError('Record_ID must be nonblank and unique in each worksheet.')
+        return frame
+    original = sheets.get('original_164')
+    main = sheets.get('expanded_492') or next((n for n in book.sheet_names if set(FEATURES+['Record_ID','Outcome','First_year_GWA']).issubset(pd.read_excel(book,n,nrows=0).columns.astype(str).str.strip())), None)
+    if main is None:
+        raise ValueError('No student worksheet with the required columns was found.')
+    view = read(main)
+    ids = view.Record_ID
+    o = ids.str.fullmatch(r'O[0-9]+',na=False)
+    synthetic = ids.str.fullmatch(r'S[0-9]+',na=False)
+    if 'Origin' in view:
+        labels = view.Origin.astype('string').str.strip().str.lower()
+        synthetic = synthetic | labels.isin(['synthetic','generated','expanded','augmented'])
+        o = (o | labels.eq('original').fillna(False)) & ~synthetic
+    note = ''
+    if original:
+        d = read(original)
+        if d.Record_ID.str.fullmatch(r'S[0-9]+',na=False).any():
+            raise ValueError('The independent worksheet contains synthetic IDs. Correct the workbook before validation.')
+        if not set(d.Record_ID).issubset(view.Record_ID):
+            note = 'Worksheet IDs do not fully match. Independent worksheet is used for validation; historical score matching is disabled.'
+    elif o.any():
+        d = view.loc[o].copy()
+    else:
+        d = view.iloc[:0].copy()
+        note = 'Independent records could not be verified. EDA remains available; upload the independent worksheet or preserve original O-prefixed IDs to enable training.'
+    if d.empty and not note:
+        note = 'No independent records found. Training is disabled until independent records are supplied.'
+    d = d.reset_index(drop=True)
+    view = view.reset_index(drop=True)
+    view.attrs['validation_note'] = note
+    return d, view
 
 def excellence(v):
     s=str(v).strip()
